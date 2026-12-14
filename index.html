@@ -69,7 +69,8 @@ footer .s{flex:1}
 {
 const $=id=>document.getElementById(id);
 const out=$('out'),go=$('go'),statusEl=$('status'),dot=$('dot'),lvl=$('lvl'),engineSel=$('engine'),keybox=$('keybox'),keyIn=$('key');
-const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const DEFAULT_KEY='fd959fae01194aea849f902ff5c424b4cfdc4d4b';   // clave de Deepgram por defecto (se puede cambiar con el botón Clave)
+const store={get:k=>{try{const v=localStorage.getItem(k);return v===null&&k==='dgkey'?DEFAULT_KEY:v}catch(e){return k==='dgkey'?DEFAULT_KEY:null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const log=[];
 let running=false,wake=null,liveEl=null;
 
