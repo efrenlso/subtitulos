@@ -78,10 +78,12 @@ let fs=+(store.get('fs')||26);
 const setFs=v=>{fs=Math.max(16,Math.min(56,v));document.documentElement.style.setProperty('--fs',fs+'px');store.set('fs',fs)};
 setFs(fs);
 if(store.get('engine2')) engineSel.value=store.get('engine2');
+// enlace personal: .../#k=TU_CLAVE guarda la clave en este móvil y la borra de la dirección
+{const m=location.hash.match(/k=([A-Za-z0-9_-]{20,})/);if(m){store.set('dgkey',m[1]);history.replaceState(null,'',location.pathname+location.search)}}
 const showKeybox=force=>{keybox.hidden=!(force||(engineSel.value==='deepgram'&&!store.get('dgkey')))};
 engineSel.onchange=()=>{store.set('engine2',engineSel.value);showKeybox()};
-$('savekey').onclick=()=>{const k=keyIn.value.trim();if(!k)return;store.set('dgkey',k);keyIn.value='';showKeybox();setStatus('Clave guardada')};
-$('editkey').onclick=()=>{showKeybox(keybox.hidden)};
+$('savekey').onclick=()=>{const k=keyIn.value.trim();if(!k){showKeybox();return}store.set('dgkey',k);keyIn.value='';showKeybox();setStatus('Clave guardada')};
+$('editkey').onclick=()=>{const open=keybox.hidden;showKeybox(open);if(open){const k=store.get('dgkey');keyIn.placeholder=k?'Clave actual: ••••'+k.slice(-4)+' · pega otra para cambiarla':'Pega aquí tu clave';keyIn.focus()}};
 showKeybox();
 $('smaller').onclick=()=>setFs(fs-3);
 $('bigger').onclick=()=>setFs(fs+3);
