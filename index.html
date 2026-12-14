@@ -2,8 +2,9 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111214">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Subtítulos en vivo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
@@ -12,7 +13,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
-header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--panel)}
+header{display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;background:var(--panel)}
 h1{font:600 18px/1.1 "Inter Tight",Inter,sans-serif;margin:0;flex:1}
 #dot{width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none}
 #dot.on{background:var(--acc);animation:p 1.2s infinite}
@@ -28,13 +29,18 @@ main{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:
 .hide-en .en{display:none}
 #empty{color:var(--dim);margin:auto;text-align:center;max-width:32ch}
 footer{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--panel)}
-button,select{font:500 16px Inter,sans-serif;min-height:48px;padding:0 14px;border-radius:12px;border:0;background:#2b2e33;color:var(--ink);cursor:pointer}
-button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button,select,input{font:500 16px Inter,sans-serif;min-height:48px;padding:0 14px;border-radius:12px;border:0;background:#2b2e33;color:var(--ink)}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #go{flex:1 1 100%;background:var(--acc);color:#fff;font-weight:600;font-size:18px}
 #go.stop{background:#3a3d42}
-#go:disabled{opacity:.6}
 footer .s{flex:1}
 #engine{flex:1 1 100%}
+#keybox{flex:1 1 100%;display:flex;flex-direction:column;gap:8px;color:var(--dim);font-size:14px}
+#keybox a{color:#ffb08a}
+[hidden]{display:none!important}
+#keyrow{display:flex;gap:8px}
+#key{flex:1}
 </style>
 </head>
 <body>
@@ -43,48 +49,47 @@ footer .s{flex:1}
 <main id="out"><p id="empty">Pulsa <b>Empezar</b>, permite el micrófono y acerca el móvil al altavoz de la reunión.</p></main>
 <footer>
   <select id="engine" aria-label="Motor de reconocimiento">
-    <option value="Xenova/whisper-tiny.en">Whisper rápido · micro siempre abierto</option>
-    <option value="Xenova/whisper-base.en">Whisper preciso · micro siempre abierto (móvil potente)</option>
-    <option value="chrome">Chrome · más inmediato, pero se corta en silencios</option>
+    <option value="deepgram">Deepgram · micro siempre abierto (recomendado)</option>
+    <option value="browser">Navegador · gratis, pero se corta en silencios</option>
   </select>
+  <div id="keybox">
+    <span>Clave de Deepgram (se guarda solo en este móvil). Consíguela gratis en <a href="https://console.deepgram.com/signup" target="_blank" rel="noopener">console.deepgram.com</a> → API Keys.</span>
+    <div id="keyrow"><input id="key" type="password" autocomplete="off" placeholder="Pega aquí tu clave"><button id="savekey">Guardar</button></div>
+  </div>
   <button id="go">Empezar</button>
   <button class="s" id="smaller" aria-label="Texto más pequeño">A−</button>
   <button class="s" id="bigger" aria-label="Texto más grande">A+</button>
   <button class="s" id="toggleEn">Inglés: sí</button>
   <button class="s" id="copy">Copiar</button>
   <button class="s" id="clear">Borrar</button>
+  <button class="s" id="editkey">Clave</button>
 </footer>
 <script>
 {
 const $=id=>document.getElementById(id);
-const out=$('out'),go=$('go'),statusEl=$('status'),dot=$('dot'),lvl=$('lvl'),engineSel=$('engine');
+const out=$('out'),go=$('go'),statusEl=$('status'),dot=$('dot'),lvl=$('lvl'),engineSel=$('engine'),keybox=$('keybox'),keyIn=$('key');
 const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const log=[];
-let running=false,wake=null,translator=null,liveEl=null;
+let running=false,wake=null,liveEl=null;
 
 /* ---------- Preferencias ---------- */
 let fs=+(store.get('fs')||26);
 const setFs=v=>{fs=Math.max(16,Math.min(56,v));document.documentElement.style.setProperty('--fs',fs+'px');store.set('fs',fs)};
 setFs(fs);
-if(store.get('engine')) engineSel.value=store.get('engine');
-engineSel.onchange=()=>store.set('engine',engineSel.value);
+if(store.get('engine2')) engineSel.value=store.get('engine2');
+const showKeybox=force=>{keybox.hidden=!(force||(engineSel.value==='deepgram'&&!store.get('dgkey')))};
+engineSel.onchange=()=>{store.set('engine2',engineSel.value);showKeybox()};
+$('savekey').onclick=()=>{const k=keyIn.value.trim();if(!k)return;store.set('dgkey',k);keyIn.value='';showKeybox();setStatus('Clave guardada')};
+$('editkey').onclick=()=>{showKeybox(keybox.hidden)};
+showKeybox();
 $('smaller').onclick=()=>setFs(fs-3);
 $('bigger').onclick=()=>setFs(fs+3);
 $('toggleEn').onclick=()=>{const h=out.classList.toggle('hide-en');$('toggleEn').textContent='Inglés: '+(h?'no':'sí')};
 const setStatus=(t,on)=>{statusEl.textContent=t;dot.classList.toggle('on',!!on)};
 
 /* ---------- Traducción (gratis) ---------- */
-async function initTranslator(){
-  try{
-    if('Translator' in self && !translator){
-      const a=await Translator.availability({sourceLanguage:'en',targetLanguage:'es'});
-      if(a!=='unavailable') translator=await Translator.create({sourceLanguage:'en',targetLanguage:'es'});
-    }
-  }catch(e){translator=null}
-}
 async function translate(text){
   if(!text.trim()) return '';
-  if(translator){try{return await translator.translate(text)}catch(e){}}
   try{
     const j=await (await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q='+encodeURIComponent(text))).json();
     return j[0].map(x=>x[0]).join('');
@@ -107,119 +112,8 @@ function newLine(){
 }
 const nearBottom=()=>out.scrollHeight-out.scrollTop-out.clientHeight<150;
 const stickScroll=s=>{if(s)out.scrollTop=out.scrollHeight};
-async function addFinal(text,el){
-  el=el||newLine();
-  const s=nearBottom();
-  el.querySelector('.en').textContent=text;
-  stickScroll(s);
-  const es=await translate(text);
-  el.querySelector('.es').textContent=es;
-  el.classList.remove('live');
-  log.push({en:text,es,t:new Date().toLocaleTimeString()});
-  stickScroll(nearBottom()||s);
-}
-
-/* ================= MOTOR WHISPER: micro siempre abierto ================= */
-const W={worker:null,model:null,ready:false,busy:false,queue:[],stream:null,ctx:null,proc:null,
-  buf:[],len:0,speech:false,silent:0,noise:0.005,pending:null,id:0};
-const SR16=16000;
-
-function ensureWorker(model){
-  return new Promise((res,rej)=>{
-    if(W.worker&&W.model===model&&W.ready) return res();
-    if(W.worker) W.worker.terminate();
-    W.ready=false;W.model=model;
-    W.worker=new Worker('worker.js',{type:'module'});
-    const files={};
-    W.worker.onmessage=({data})=>{
-      if(data.type==='progress'){
-        files[data.file]=[data.loaded,data.total];
-        let l=0,t=0;for(const k in files){l+=files[k][0];t+=files[k][1]}
-        setStatus(`Descargando modelo ${Math.round(l/1048576)}/${Math.round(t/1048576)} MB`);
-      }else if(data.type==='ready'){W.ready=true;res();}
-      else if(data.type==='text'){onWhisperText(data.text);}
-      else if(data.type==='error'){
-        if(!W.ready) rej(new Error(data.message)); else {W.busy=false;W.pending&&W.pending.remove();W.pending=null;pump();}
-      }
-    };
-    W.worker.onerror=e=>{if(!W.ready) rej(new Error(e.message||'No se pudo cargar el modelo'))};
-    setStatus('Cargando modelo…');
-    W.worker.postMessage({type:'load',model});
-  });
-}
-
-const JUNK=/^\s*$|^(you|thank you\.?|thanks for watching!?|bye\.?|\.+)$/i;
-function onWhisperText(text){
-  W.busy=false;
-  const el=W.pending;W.pending=null;
-  text=text.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,'').replace(/\s+/g,' ').trim();
-  if(JUNK.test(text)){ if(el) el.remove(); }
-  else addFinal(text,el);
-  pump();
-}
-
-function pump(){
-  if(W.busy||!W.queue.length||!W.ready) return;
-  // si se acumulan trozos (móvil lento), se juntan en uno
-  let n=0;for(const a of W.queue) n+=a.length;
-  const audio=new Float32Array(n);let o=0;
-  for(const a of W.queue){audio.set(a,o);o+=a.length}
-  W.queue=[];
-  W.busy=true;
-  W.pending=newLine();
-  W.pending.querySelector('.es').textContent='…';
-  stickScroll(nearBottom());
-  W.worker.postMessage({type:'audio',audio,id:++W.id},[audio.buffer]);
-}
-
-function flush(){
-  if(!W.len) return;
-  const a=new Float32Array(W.len);let o=0;
-  for(const b of W.buf){a.set(b,o);o+=b.length}
-  W.buf=[];W.len=0;W.speech=false;W.silent=0;
-  W.queue.push(a);pump();
-}
-
-function onAudio(e){
-  const x=e.inputBuffer.getChannelData(0);
-  let s=0;for(let i=0;i<x.length;i++) s+=x[i]*x[i];
-  const rms=Math.sqrt(s/x.length);
-  lvl.style.width=Math.min(100,rms*600)+'%';
-  const thr=Math.max(0.008,W.noise*2.5);
-  const voiced=rms>thr;
-  if(!voiced&&!W.speech) W.noise=W.noise*0.95+rms*0.05;   // aprende el ruido de fondo
-  W.buf.push(new Float32Array(x));W.len+=x.length;
-  if(voiced){W.speech=true;W.silent=0}
-  else if(W.speech) W.silent++;
-  const secs=W.len/SR16;
-  if(W.speech&&W.silent>=3&&secs>1) flush();          // fin de frase (~0,75 s de pausa)
-  else if(secs>=8) flush();                           // frase larga: se corta cada 8 s
-  else if(!W.speech&&W.buf.length>2){W.len-=W.buf.shift().length} // silencio: no guarda nada
-}
-
-async function startWhisper(model){
-  await ensureWorker(model);
-  W.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true,channelCount:1}});
-  W.ctx=new AudioContext({sampleRate:SR16});
-  const src=W.ctx.createMediaStreamSource(W.stream);
-  W.proc=W.ctx.createScriptProcessor(4096,1,1);
-  const mute=W.ctx.createGain();mute.gain.value=0;
-  W.proc.onaudioprocess=onAudio;
-  src.connect(W.proc);W.proc.connect(mute);mute.connect(W.ctx.destination);
-  setStatus('Escuchando',true);
-}
-function stopWhisper(){
-  flush();
-  try{W.proc&&W.proc.disconnect()}catch(e){}
-  try{W.ctx&&W.ctx.close()}catch(e){}
-  W.stream&&W.stream.getTracks().forEach(t=>t.stop());
-  W.proc=W.ctx=W.stream=null;lvl.style.width='0';
-}
-
-/* ================= MOTOR CHROME ================= */
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,timer=null,lastInterim='';
-function chromeInterim(text){
+let timer=null,lastInterim='';
+function showInterim(text){
   if(!liveEl) liveEl=newLine();
   const s=nearBottom();
   liveEl.querySelector('.en').textContent=text;stickScroll(s);
@@ -228,12 +122,107 @@ function chromeInterim(text){
     if(text===lastInterim||!liveEl) return;
     lastInterim=text;const el=liveEl;
     const es=await translate(text);
-    if(el===liveEl&&el.classList.contains('live')) el.querySelector('.es').textContent=es+' …';
-  },500);
+    if(el===liveEl&&el.classList.contains('live')){el.querySelector('.es').textContent=es+' …';stickScroll(nearBottom())}
+  },400);
 }
-function chromeFinal(text){clearTimeout(timer);const el=liveEl;liveEl=null;lastInterim='';addFinal(text,el)}
-function startChrome(){
-  if(!SR) throw new Error('Este navegador no tiene reconocimiento de voz. Usa Chrome.');
+async function showFinal(text){
+  clearTimeout(timer);
+  const el=liveEl||newLine();liveEl=null;lastInterim='';
+  const s=nearBottom();
+  el.querySelector('.en').textContent=text;stickScroll(s);
+  const es=await translate(text);
+  el.querySelector('.es').textContent=es;
+  el.classList.remove('live');
+  log.push({en:text,es,t:new Date().toLocaleTimeString()});
+  stickScroll(nearBottom()||s);
+}
+
+/* ================= DEEPGRAM: micro siempre abierto ================= */
+const D={ws:null,ctx:null,stream:null,proc:null,ka:null,finals:'',rate:16000};
+function dgUrl(){
+  return 'wss://api.deepgram.com/v1/listen?'+new URLSearchParams({
+    model:'nova-3',language:'en',encoding:'linear16',sample_rate:D.rate,channels:1,
+    interim_results:'true',smart_format:'true',punctuate:'true',endpointing:'400',utterance_end_ms:'1200',vad_events:'true'
+  });
+}
+function commit(){
+  const t=D.finals.trim();D.finals='';
+  if(t) showFinal(t);
+  else if(liveEl&&!liveEl.querySelector('.en').textContent){liveEl.remove();liveEl=null}
+}
+function connectDG(){
+  const key=store.get('dgkey');
+  const ws=new WebSocket(dgUrl(),['token',key]);
+  ws.binaryType='arraybuffer';
+  D.ws=ws;
+  ws.onopen=()=>{setStatus('Escuchando',true);clearInterval(D.ka);D.ka=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"KeepAlive"}')},5000)};
+  ws.onmessage=e=>{
+    let m;try{m=JSON.parse(e.data)}catch(x){return}
+    if(m.type==='Results'){
+      const t=(m.channel?.alternatives?.[0]?.transcript||'').trim();
+      if(m.is_final){
+        if(t) D.finals+=(D.finals?' ':'')+t;
+        if(m.speech_final||D.finals.length>220) commit();
+        else if(D.finals) showInterim(D.finals);
+      }else if(t) showInterim((D.finals+' '+t).trim());
+    }else if(m.type==='UtteranceEnd') commit();
+  };
+  ws.onerror=()=>{};
+  ws.onclose=e=>{
+    clearInterval(D.ka);
+    if(!running) return;
+    if(e.code===1008||e.code===4001||e.code===4008||/auth|unauthor|credit|balance/i.test(e.reason||'')){
+      setStatus('Clave de Deepgram no válida o sin saldo');stop(true);showKeybox(true);return;
+    }
+    setStatus('Reconectando…');
+    setTimeout(()=>{if(running)connectDG()},500);   // si se cae la conexión, vuelve sola
+  };
+}
+async function startDG(){
+  if(!store.get('dgkey')){showKeybox(true);throw new Error('Falta la clave de Deepgram')}
+  // el audio se crea dentro del toque en el botón (obligatorio en iPhone)
+  const AC=window.AudioContext||window.webkitAudioContext;
+  D.ctx=new AC();
+  D.ctx.resume();
+  D.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+  const src=D.ctx.createMediaStreamSource(D.stream);
+  D.proc=D.ctx.createScriptProcessor(4096,1,1);
+  const mute=D.ctx.createGain();mute.gain.value=0;
+  const ratio=D.ctx.sampleRate/D.rate;
+  D.proc.onaudioprocess=e=>{
+    const x=e.inputBuffer.getChannelData(0);
+    // nivel para la barrita
+    let s=0;for(let i=0;i<x.length;i+=8) s+=x[i]*x[i];
+    lvl.style.width=Math.min(100,Math.sqrt(s/(x.length/8))*600)+'%';
+    if(!D.ws||D.ws.readyState!==1) return;
+    // pasa a 16 kHz y a enteros de 16 bits (menos datos móviles)
+    const n=Math.floor(x.length/ratio),pcm=new Int16Array(n);
+    for(let i=0;i<n;i++){
+      const a=Math.floor(i*ratio),b=Math.min(x.length,Math.floor((i+1)*ratio));
+      let v=0;for(let j=a;j<b;j++) v+=x[j];v/=(b-a)||1;
+      pcm[i]=Math.max(-1,Math.min(1,v))*0x7fff;
+    }
+    D.ws.send(pcm.buffer);
+  };
+  src.connect(D.proc);D.proc.connect(mute);mute.connect(D.ctx.destination);
+  setStatus('Conectando…');
+  connectDG();
+}
+function stopDG(){
+  clearInterval(D.ka);
+  if(D.ws){const ws=D.ws;D.ws=null;try{ws.readyState===1&&ws.send('{"type":"CloseStream"}')}catch(e){};setTimeout(()=>{try{ws.close()}catch(e){}},800)}
+  try{D.proc&&D.proc.disconnect()}catch(e){}
+  try{D.ctx&&D.ctx.close()}catch(e){}
+  D.stream&&D.stream.getTracks().forEach(t=>t.stop());
+  D.proc=D.ctx=D.stream=null;lvl.style.width='0';
+  commit();
+}
+
+/* ================= NAVEGADOR (gratis, se corta) ================= */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null;
+function startBrowser(){
+  if(!SR) throw new Error('Este navegador no tiene reconocimiento de voz propio. Usa Deepgram.');
   rec=new SR();
   rec.lang='en-US';rec.continuous=true;rec.interimResults=true;
   rec.onstart=()=>setStatus('Escuchando',true);
@@ -242,47 +231,44 @@ function startChrome(){
     for(let i=e.resultIndex;i<e.results.length;i++){
       const r=e.results[i],t=r[0].transcript.trim();
       if(!t) continue;
-      if(r.isFinal) chromeFinal(t); else inter+=t+' ';
+      if(r.isFinal) showFinal(t); else inter+=t+' ';
     }
-    if(inter.trim()) chromeInterim(inter.trim());
+    if(inter.trim()) showInterim(inter.trim());
   };
-  rec.onerror=e=>{
-    if(e.error==='not-allowed'||e.error==='service-not-allowed'){setStatus('Permiso de micrófono denegado');stop()}
-  };
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){setStatus('Permiso de micrófono denegado');stop(true)}};
   rec.onend=()=>{
-    if(liveEl){const t=liveEl.querySelector('.en').textContent;t?chromeFinal(t):(liveEl.remove(),liveEl=null)}
-    if(running&&engineSel.value==='chrome'){try{startChrome()}catch(e){}}
+    if(liveEl){const t=liveEl.querySelector('.en').textContent;t?showFinal(t):(liveEl.remove(),liveEl=null)}
+    if(running&&engineSel.value==='browser'){try{startBrowser()}catch(e){}}
   };
   rec.start();
 }
-function stopChrome(){try{rec&&(rec.onend=null,rec.stop())}catch(e){}rec=null}
+function stopBrowser(){try{rec&&(rec.onend=null,rec.stop())}catch(e){}rec=null}
 
 /* ================= Controles ================= */
 async function start(){
   running=true;go.textContent='Parar';go.classList.add('stop');engineSel.disabled=true;
-  initTranslator();
-  try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
+  try{navigator.wakeLock?.request('screen').then(w=>wake=w,()=>{})}catch(e){}
   try{
-    if(engineSel.value==='chrome') startChrome();
-    else await startWhisper(engineSel.value);
+    if(engineSel.value==='browser') startBrowser();
+    else await startDG();
   }catch(e){
     const m=String(e.message||e);
-    setStatus(/denied|allowed|Permission/i.test(m)?'Permiso de micrófono denegado':'Error: '+m);
+    setStatus(/denied|NotAllowed|Permission/i.test(m)?'Permiso de micrófono denegado':m);
     stop(true);
   }
 }
 function stop(keepStatus){
   running=false;go.textContent='Empezar';go.classList.remove('stop');engineSel.disabled=false;
-  stopChrome();stopWhisper();
+  stopBrowser();stopDG();
   try{wake&&wake.release()}catch(e){}wake=null;
   if(keepStatus!==true) setStatus('Parado');
   dot.classList.remove('on');
 }
 go.onclick=()=>running?stop():start();
-document.addEventListener('visibilitychange',async()=>{
+document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&running){
-    try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
-    if(W.ctx&&W.ctx.state==='suspended') W.ctx.resume();
+    try{navigator.wakeLock?.request('screen').then(w=>wake=w,()=>{})}catch(e){}
+    if(D.ctx&&D.ctx.state!=='running') D.ctx.resume();
   }
 });
 $('copy').onclick=async()=>{
