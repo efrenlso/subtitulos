@@ -23,10 +23,11 @@ h1{font:600 18px/1.1 "Inter Tight",Inter,sans-serif;margin:0;flex:1}
 #meter{height:3px;background:#2b2e33}
 #lvl{height:100%;width:0;background:var(--acc);transition:width .1s}
 main{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:18px}
-.line .es{font-size:var(--fs);line-height:1.25;font-weight:500}
-.line .en{font-size:calc(var(--fs)*.55);color:var(--dim);margin-top:4px}
-.line.live .es{color:#ffd9c7}
-.hide-en .en{display:none}
+.line .en{font-size:var(--fs);line-height:1.25;font-weight:500}
+.line .es{font-size:calc(var(--fs)*.6);line-height:1.35;color:#ffb08a;margin-top:4px}
+.line.live .en{color:#ffd9c7}
+.line.live .es{opacity:.7}
+.hide-es .es{display:none}
 #empty{color:var(--dim);margin:auto;text-align:center;max-width:32ch}
 footer{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--panel)}
 button,select,input{font:500 16px Inter,sans-serif;min-height:48px;padding:0 14px;border-radius:12px;border:0;background:#2b2e33;color:var(--ink)}
@@ -59,7 +60,7 @@ footer .s{flex:1}
   <button id="go">Empezar</button>
   <button class="s" id="smaller" aria-label="Texto más pequeño">A−</button>
   <button class="s" id="bigger" aria-label="Texto más grande">A+</button>
-  <button class="s" id="toggleEn">Inglés: sí</button>
+  <button class="s" id="toggleEs">Español: sí</button>
   <button class="s" id="copy">Copiar</button>
   <button class="s" id="clear">Borrar</button>
   <button class="s" id="editkey">Clave</button>
@@ -84,7 +85,9 @@ $('editkey').onclick=()=>{showKeybox(keybox.hidden)};
 showKeybox();
 $('smaller').onclick=()=>setFs(fs-3);
 $('bigger').onclick=()=>setFs(fs+3);
-$('toggleEn').onclick=()=>{const h=out.classList.toggle('hide-en');$('toggleEn').textContent='Inglés: '+(h?'no':'sí')};
+const setEs=h=>{out.classList.toggle('hide-es',h);$('toggleEs').textContent='Español: '+(h?'no':'sí');store.set('hideEs',h?'1':'')};
+setEs(store.get('hideEs')==='1');
+$('toggleEs').onclick=()=>setEs(!out.classList.contains('hide-es'));
 const setStatus=(t,on)=>{statusEl.textContent=t;dot.classList.toggle('on',!!on)};
 
 /* ---------- Traducción (gratis) ---------- */
@@ -106,7 +109,7 @@ function newLine(){
   $('empty')?.remove();
   const d=document.createElement('div');
   d.className='line live';
-  d.innerHTML='<div class="es"></div><div class="en"></div>';
+  d.innerHTML='<div class="en"></div><div class="es"></div>';
   out.appendChild(d);
   return d;
 }
@@ -272,7 +275,7 @@ document.addEventListener('visibilitychange',()=>{
   }
 });
 $('copy').onclick=async()=>{
-  const txt=log.map(l=>`[${l.t}] ${l.es}\n        (${l.en})`).join('\n');
+  const txt=log.map(l=>`[${l.t}] ${l.en}\n        (${l.es})`).join('\n');
   try{await navigator.clipboard.writeText(txt);setStatus('Copiado')}catch(e){setStatus('No se pudo copiar')}
 };
 $('clear').onclick=()=>{log.length=0;liveEl=null;out.innerHTML='<p id="empty">Transcripción borrada.</p>'};
